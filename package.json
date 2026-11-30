@@ -1,0 +1,16 @@
+{
+  "name": "busgp",
+  "version": "1.0.0",
+  "description": "Rutas de camiones de Torreón, Gómez Palacio y Lerdo con edición admin por puntos y ubicación en tiempo real",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --no-warnings server.js",
+    "dev": "node --no-warnings --watch server.js",
+    "test": "node --no-warnings --test test/e2e.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "leaflet": "^1.9.4",
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BUSGP — Rutas de Camiones | Torreón, Gómez Palacio y Lerdo</title>
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="4" y="3" width="16" height="14" rx="3" />
+            <path d="M4 11h16" />
+            <path d="M8 17v2" />
+            <path d="M16 17v2" />
+            <circle cx="8" cy="14" r="1" fill="currentColor" />
+            <circle cx="16" cy="14" r="1" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <h1>BUSGP</h1>
+          <p class="brand-sub">Torreón · Gómez Palacio · Lerdo</p>
+        </div>
+      </div>
+
+      <div class="city-quick-nav" aria-label="Centrar mapa en ciudad">
+        <button type="button" class="chip-btn active" data-focus-city="laguna">La Laguna</button>
+        <button type="button" class="chip-btn" data-focus-city="torreon">Torreón</button>
+        <button type="button" class="chip-btn" data-focus-city="gomez">Gómez Palacio</button>
+        <button type="button" class="chip-btn" data-focus-city="lerdo">Lerdo</button>
+      </div>
+
+      <div class="topbar-actions">
+        <!-- Real-time GPS Toggle -->
+        <div class="gps-control-pill" id="gpsControlPill">
+          <label class="switch-label" for="gpsToggle">
+            <span class="gps-dot" id="gpsDot"></span>
+            <span id="gpsStatusLabel">Ubicación: Apagada</span>
+            <span class="beta-badge">BETA</span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="gpsToggle" aria-label="Prender o apagar ubicación en tiempo real" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <!-- Unified Login Trigger (Guest) -->
+        <div id="adminGuestActions">
+          <button
+            type="button"
+            id="openLoginBtn"
+            class="btn-admin-subtle"
+            title="Iniciar sesión"
+            aria-label="Iniciar sesión"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+            <span>Iniciar sesión</span>
+          </button>
+        </div>
+
+        <!-- Regular User Controls (Authenticated) -->
+        <div id="userLoggedActions" class="admin-logged-actions hidden">
+          <span class="user-session-badge" id="userNameBadge">Usuario</span>
+          <button type="button" id="userChangePassBtn" class="btn btn-outline btn-xs">Clave</button>
+          <button type="button" id="userLogoutBtn" class="btn btn-ghost btn-sm" title="Cerrar sesión">Salir</button>
+        </div>
+
+        <!-- Admin Controls (Authenticated) -->
+        <div id="adminLoggedActions" class="admin-logged-actions hidden">
+          <button type="button" id="toggleAdminPanelBtn" class="btn btn-admin-pill">
+            Panel Admin
+          </button>
+          <button type="button" id="newRouteBtn" class="btn btn-primary btn-sm">+ Trazar ruta</button>
+          <button type="button" id="logoutBtn" class="btn btn-ghost btn-sm" title="Cerrar sesión">Salir</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Layout -->
+    <main class="main-layout">
+      <!-- Sidebar -->
+      <aside class="sidebar" id="sidebar">
+        <!-- Live Bus Sharing Bar (Only visible when GPS is ON) -->
+        <section id="liveSharePanel" class="live-share-panel hidden">
+          <div class="live-share-header">
+            <span class="pulse-ring"></span>
+            <div>
+              <strong>Ubicación en tiempo real activa <span class="beta-badge">BETA</span></strong>
+              <p id="gpsAccuracyText" class="muted-xs">Obteniendo señal GPS...</p>
+            </div>
+            <button type="button" id="centerOnMeBtn" class="btn btn-xs btn-outline">Centrar</button>
+          </div>
+          <div class="live-share-selector">
+            <label for="shareBusSelect">¿Vas en un camión? Compártelo en vivo:</label>
+            <select id="shareBusSelect">
+              <option value="">Solo ver mi ubicación (no compartir camión)</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- 1. Public Search & Filter View -->
+        <div id="searchPanel" class="sidebar-view">
+          <div class="search-box-wrap">
+            <label for="routeSearchInput" class="sr-only">Buscar camión o ciudad</label>
+            <div class="search-input-box">
+              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                type="search"
+                id="routeSearchInput"
+                placeholder="Buscar: ej. nucleo, torreon, gomez, lerdo..."
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="filter-pills" id="cityFilterPills">
+              <button type="button" class="filter-pill active" data-city="todas">Todas</button>
+              <button type="button" class="filter-pill" data-city="Torreón">Torreón</button>
+              <button type="button" class="filter-pill" data-city="Gómez Palacio">Gómez</button>
+              <button type="button" class="filter-pill" data-city="Lerdo">Lerdo</button>
+            </div>
+          </div>
+
+          <div class="live-summary-bar" id="liveSummaryBar">
+            <span id="routesCountText">0 rutas disponibles</span>
+            <span id="liveBusesCountBadge" class="live-count-pill">0 camiones en vivo</span>
+          </div>
+
+          <div id="routesList" class="routes-list" role="list"></div>
+
+          <!-- Selected Route Detail Card -->
+          <section id="routeDetailCard" class="route-detail-card hidden" aria-live="polite">
+            <div class="detail-header">
+              <div class="detail-title-row">
+                <span id="detailColorSwatch" class="color-swatch-lg"></span>
+                <div>
+                  <h2 id="detailName">NÚCLEO</h2>
+                  <p id="detailCities" class="detail-cities"></p>
+                </div>
+              </div>
+              <button type="button" id="closeDetailBtn" class="btn-icon" aria-label="Cerrar detalle">&times;</button>
+            </div>
+
+            <div class="detail-live-banner hidden" id="detailLiveBanner">
+              <span class="pulse-ring"></span>
+              <span id="detailLiveText">1 unidad compartiendo ubicación en vivo</span>
+            </div>
+
+            <dl class="detail-specs">
+              <div class="spec-row">
+                <dt>Camión</dt>
+                <dd id="detailBusSummary"></dd>
+              </div>
+              <div class="spec-row">
+                <dt>Color del camión</dt>
+                <dd id="detailBusColor"></dd>
+              </div>
+              <div class="spec-row">
+                <dt>Especificaciones</dt>
+                <dd id="detailSpecs"></dd>
+              </div>
+            </dl>
+
+            <div class="fares-grid">
+              <div class="fare-box">
+                <span class="fare-label">Costo estimado</span>
+                <strong id="detailCostEst" class="fare-value">$14</strong>
+              </div>
+              <div class="fare-box">
+                <span class="fare-label">Costo estudiantes</span>
+                <strong id="detailCostStu" class="fare-value">$7</strong>
+              </div>
+              <div class="fare-box">
+                <span class="fare-label">Adultos MAY</span>
+                <strong id="detailCostSen" class="fare-value">N/A</strong>
+              </div>
+            </div>
+
+            <div id="detailAdminActions" class="detail-admin-actions hidden">
+              <div class="quick-color-row">
+                <label for="quickColorInput">Color rápido en mapa:</label>
+                <input type="color" id="quickColorInput" />
+              </div>
+              <div class="admin-btn-group">
+                <button type="button" id="editRouteBtn" class="btn btn-primary btn-sm">Editar ruta y puntos</button>
+                <button type="button" id="deleteRouteBtn" class="btn btn-danger btn-sm">Eliminar</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- 2. Dedicated Admin Dashboard View -->
+        <div id="adminDashboardPanel" class="sidebar-view hidden">
+          <div class="admin-hero-card">
+            <div class="admin-hero-top">
+              <div>
+                <span class="admin-badge" id="adminUserBadge">Admin</span>
+                <h2 class="admin-hero-title">Gestor de Rutas</h2>
+              </div>
+              <div class="admin-hero-mini-actions">
+                <button type="button" id="changePassBtn" class="btn btn-outline btn-xs">Cambiar clave</button>
+                <button type="button" id="backToPublicBtn" class="btn btn-ghost btn-xs">Vista pasajero</button>
+              </div>
+            </div>
+            <p class="muted-xs">
+              Traza rutas nuevas por puntos, cambia el color al instante o elimina las rutas que ya no necesites.
+            </p>
+            <div class="admin-hero-cta">
+              <button type="button" id="dashNewRouteBtn" class="btn btn-primary btn-block">
+                + Trazar nueva ruta con puntos
+              </button>
+            </div>
+          </div>
+
+          <div class="admin-list-toolbar">
+            <input
+              type="search"
+              id="adminSearchInput"
+              class="admin-search-input"
+              placeholder="Filtrar rutas en panel..."
+              autocomplete="off"
+            />
+            <div class="admin-list-meta">
+              <span id="adminRoutesCount">0 rutas registradas</span>
+              <button type="button" id="clearAllRoutesBtn" class="btn btn-danger btn-xs">
+                Vaciar todas
+              </button>
+            </div>
+          </div>
+
+          <div id="adminRoutesList" class="admin-routes-list" role="list"></div>
+        </div>
+
+        <!-- 3. Admin Route Editor View -->
+        <div id="adminEditorPanel" class="sidebar-view hidden">
+          <div class="editor-header">
+            <h2 id="editorTitle">Nueva Ruta</h2>
+            <button type="button" id="cancelEditorBtn" class="btn btn-ghost btn-sm">Volver</button>
+          </div>
+
+          <div class="editor-instructions">
+            <strong>Trazado por puntos:</strong> Haz clic en el mapa para ir colocando puntos unidos automáticamente. Arrastra un punto para ajustarlo o haz clic sobre él para eliminarlo.
+          </div>
+
+          <div class="drawing-toolbar">
+            <button type="button" id="toggleDrawModeBtn" class="btn btn-primary btn-sm active-tool">
+              Trazando (ON)
+            </button>
+            <button type="button" id="undoPointBtn" class="btn btn-outline btn-sm">Deshacer</button>
+            <button type="button" id="reversePointsBtn" class="btn btn-outline btn-sm" title="Invertir inicio y fin">Invertir</button>
+            <button type="button" id="clearPointsBtn" class="btn btn-outline btn-sm">Limpiar</button>
+            <span id="pointsCounter" class="points-counter">0 puntos</span>
+          </div>
+
+          <form id="routeEditorForm" class="editor-form">
+            <input type="hidden" id="editRouteId" />
+
+            <div class="form-group">
+              <label for="formName">Nombre del camión / ruta *</label>
+              <input type="text" id="formName" placeholder="Ej. NÚCLEO" required />
+            </div>
+
+            <div class="form-group">
+              <label>Ciudades que cruza *</label>
+              <div class="cities-checkboxes">
+                <label class="chk-pill"><input type="checkbox" name="cities" value="Torreón" /> Torreón</label>
+                <label class="chk-pill"><input type="checkbox" name="cities" value="Gómez Palacio" /> Gómez Palacio</label>
+                <label class="chk-pill"><input type="checkbox" name="cities" value="Lerdo" /> Lerdo</label>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="formRouteColor">Color de la línea en el mapa *</label>
+              <div class="color-picker-row">
+                <input type="color" id="formRouteColor" value="#16a34a" />
+                <input type="text" id="formRouteColorHex" value="#16a34a" maxlength="7" aria-label="Código hexadecimal del color" />
+              </div>
+              <div class="color-presets" id="colorPresets"></div>
+            </div>
+
+            <div class="form-group">
+              <label for="formBusColorDesc">Color del camión (físico) *</label>
+              <input type="text" id="formBusColorDesc" placeholder="Ej. Verde con acabados plata" required />
+            </div>
+
+            <div class="form-group">
+              <label for="formSpecs">Especificaciones</label>
+              <textarea id="formSpecs" rows="2" placeholder="Ej. Cruza las 3 ciudades"></textarea>
+            </div>
+
+            <div class="form-fares-row">
+              <div class="form-group">
+                <label for="formCostEst">Costo est. ($)</label>
+                <input type="text" id="formCostEst" placeholder="14" value="14" />
+              </div>
+              <div class="form-group">
+                <label for="formCostStu">Estudiantes ($)</label>
+                <input type="text" id="formCostStu" placeholder="7" value="7" />
+              </div>
+              <div class="form-group">
+                <label for="formCostSen">Adultos MAY</label>
+                <input type="text" id="formCostSen" placeholder="N/A" value="N/A" />
+              </div>
+            </div>
+
+            <div id="editorFormError" class="form-error hidden"></div>
+
+            <div class="editor-submit-row">
+              <button type="submit" class="btn btn-primary btn-block" id="saveRouteBtn">
+                Guardar ruta en mapa
+              </button>
+            </div>
+          </form>
+        </div>
+      </aside>
+
+      <!-- Map Container -->
+      <section class="map-stage" aria-label="Mapa de rutas de La Laguna">
+        <div id="map"></div>
+
+        <!-- Floating Editor Banner on Map -->
+        <div id="mapDrawingBanner" class="map-floating-banner hidden">
+          <span>Modo trazado Admin: haz clic en el mapa para agregar puntos unidos · clic en un punto para borrarlo</span>
+        </div>
+
+        <!-- Mobile Toggle Sidebar Button -->
+        <button type="button" id="mobileSidebarToggle" class="mobile-drawer-btn">
+          Ver rutas y buscador
+        </button>
+      </section>
+    </main>
+  </div>
+
+  <!-- Unified Login & Register Modal -->
+  <div id="loginModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-badge">
+          <span class="modal-shield" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+          </span>
+          <h2 id="loginModalTitle">Inicio de sesión</h2>
+        </div>
+        <button type="button" id="closeLoginModalBtn" class="btn-icon" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" id="authTabLogin" class="auth-tab active" role="tab" aria-selected="true">Iniciar sesión</button>
+        <button type="button" id="authTabRegister" class="auth-tab" role="tab" aria-selected="false">Crear cuenta</button>
+      </div>
+
+      <p id="authModalSubtitle" class="muted-sm">
+        Ingresa con tu usuario o correo (pasajero o administrador).
+      </p>
+
+      <form id="loginForm" class="modal-form">
+        <div class="form-group">
+          <label for="loginIdentifier">Usuario o correo</label>
+          <input type="text" id="loginIdentifier" placeholder="usuario o correo" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Contraseña</label>
+          <div class="password-input-wrap">
+            <input type="password" id="loginPassword" placeholder="Tu contraseña" required autocomplete="current-password" />
+            <button type="button" id="toggleLoginPassBtn" class="btn-eye" aria-label="Mostrar u ocultar contraseña">Ver</button>
+          </div>
+        </div>
+        <div id="loginError" class="form-error hidden"></div>
+        <button type="submit" id="loginSubmitBtn" class="btn btn-primary btn-block">Iniciar sesión</button>
+      </form>
+
+      <form id="registerForm" class="modal-form hidden">
+        <div class="form-group">
+          <label for="regUsername">Nombre de usuario</label>
+          <input type="text" id="regUsername" placeholder="Ej. juan_laguna" required minlength="3" autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="regEmail">Correo electrónico</label>
+          <input type="email" id="regEmail" placeholder="tu@correo.com" required autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label for="regDisplayName">Nombre para mostrar (opcional)</label>
+          <input type="text" id="regDisplayName" placeholder="Ej. Juan Pérez" />
+        </div>
+        <div class="form-group">
+          <label for="regPassword">Contraseña (mín. 6 caracteres)</label>
+          <input type="password" id="regPassword" placeholder="Crea una contraseña" required minlength="6" autocomplete="new-password" />
+        </div>
+        <div id="registerError" class="form-error hidden"></div>
+        <button type="submit" id="registerSubmitBtn" class="btn btn-primary btn-block">Crear cuenta</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Change Password Modal -->
+  <div id="passwordModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="passModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="passModalTitle">Cambiar contraseña</h2>
+        <button type="button" id="closePassModalBtn" class="btn-icon" aria-label="Cerrar">&times;</button>
+      </div>
+      <form id="changePassForm" class="modal-form">
+        <div class="form-group">
+          <label for="currentPassInput">Contraseña actual</label>
+          <input type="password" id="currentPassInput" required />
+        </div>
+        <div class="form-group">
+          <label for="newPassInput">Nueva contraseña (mín. 6 caracteres)</label>
+          <input type="password" id="newPassInput" minlength="6" required />
+        </div>
+        <div id="passFormMsg" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block">Actualizar contraseña</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Modal -->
+  <div id="confirmDeleteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmDeleteTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="confirmDeleteTitle">Confirmar eliminación</h2>
+        <button type="button" id="closeDeleteModalBtn" class="btn-icon" aria-label="Cerrar">&times;</button>
+      </div>
+      <p id="confirmDeleteMessage" class="muted-sm"></p>
+      <div class="modal-actions-row">
+        <button type="button" id="cancelDeleteBtn" class="btn btn-outline">Cancelar</button>
+        <button type="button" id="confirmDeleteBtn" class="btn btn-danger">Sí, eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GPS Beta Risk Disclaimer Modal -->
+  <div id="gpsBetaModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gpsBetaTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-badge">
+          <span class="beta-badge beta-badge-lg">BETA</span>
+          <h2 id="gpsBetaTitle">Uso de ubicación en tiempo real</h2>
+        </div>
+        <button type="button" id="closeGpsBetaBtn" class="btn-icon" aria-label="Cerrar">&times;</button>
+      </div>
+      <p class="muted-sm">
+        Esta función se encuentra en fase <strong>BETA</strong> y se activa <strong>bajo tu propio riesgo</strong>.
+        Aunque está pensada para ayudar a otros pasajeros en Torreón, Gómez Palacio y Lerdo, terceras personas podrían intentar dar un uso indebido a la ubicación compartida.
+      </p>
+      <p class="muted-sm">
+        Actívala solo si estás de acuerdo y apágala en cualquier momento desde el interruptor superior.
+      </p>
+      <div class="modal-actions-row">
+        <button type="button" id="cancelGpsBetaBtn" class="btn btn-outline">Cancelar</button>
+        <button type="button" id="acceptGpsBetaBtn" class="btn btn-primary">Activar bajo mi riesgo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
