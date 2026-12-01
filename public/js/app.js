@@ -412,15 +412,28 @@ function refreshAllUI() {
   refreshMap();
 }
 
+function setMobileDrawerCollapsed(collapsed) {
+  els.sidebar.classList.toggle('mobile-collapsed', collapsed);
+  els.mobileDrawerBtn.textContent = collapsed ? '▲ Ver rutas y buscador' : '▼ Ocultar rutas';
+  setTimeout(() => mapManager.map.invalidateSize(), 230);
+}
+
 function selectRoute(routeId, fit = false) {
   state.selectedRouteId = routeId;
   renderRoutesList();
   renderRouteDetail();
   refreshMap();
 
+  if (window.innerWidth <= 920) {
+    setMobileDrawerCollapsed(false);
+    setTimeout(() => {
+      els.detailCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 80);
+  }
+
   const route = state.routes.find((r) => r.id === routeId);
   if (route && fit) {
-    mapManager.fitRoute(route);
+    setTimeout(() => mapManager.fitRoute(route), 240);
   }
 }
 
@@ -432,7 +445,7 @@ function updateAdminUI(openDashboard = false) {
     els.adminUserBadge.textContent = `Admin: ${state.admin.username}`;
     if (openDashboard) {
       setSidebarMode('adminDashboard');
-      els.sidebar.classList.remove('mobile-collapsed');
+      setMobileDrawerCollapsed(false);
     } else {
       setSidebarMode(state.sidebarMode);
     }
@@ -454,7 +467,7 @@ function updateAdminUI(openDashboard = false) {
 
 function openRouteEditor(route = null) {
   if (!state.admin) return;
-  els.sidebar.classList.remove('mobile-collapsed');
+  setMobileDrawerCollapsed(false);
   setSidebarMode('editor');
   adminEditor.open(route);
   refreshMap();
@@ -776,8 +789,8 @@ els.closeDetailBtn.addEventListener('click', () => {
 });
 
 els.mobileDrawerBtn.addEventListener('click', () => {
-  const collapsed = els.sidebar.classList.toggle('mobile-collapsed');
-  els.mobileDrawerBtn.textContent = collapsed ? 'Ver rutas y buscador' : 'Ver solo mapa';
+  const collapsed = !els.sidebar.classList.contains('mobile-collapsed');
+  setMobileDrawerCollapsed(collapsed);
 });
 
 // Unified Auth (Users + Admin) & Panel Navigation

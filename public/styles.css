@@ -59,6 +59,7 @@ html, body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -1026,52 +1027,127 @@ html, body {
 }
 
 /* Responsive */
+@media (max-width: 1120px) and (min-width: 921px) {
+  .main-layout {
+    grid-template-columns: 310px 1fr;
+  }
+
+  .topbar {
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .chip-btn {
+    padding: 5px 9px;
+    font-size: 11.5px;
+  }
+}
+
 @media (max-width: 920px) {
   .topbar {
     height: auto;
     flex-wrap: wrap;
-    padding: 10px 12px;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .brand h1 {
+    font-size: 16px;
+  }
+
+  .brand-sub {
+    font-size: 10.5px;
+  }
+
+  .topbar-actions {
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .gps-control-pill {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+
+  .switch-label {
+    font-size: 11px;
   }
 
   .city-quick-nav {
     order: 3;
     width: 100%;
-    justify-content: center;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .city-quick-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chip-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .main-layout {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .map-stage {
+    order: 1;
+    flex: 1 1 auto;
+    min-height: 36dvh;
   }
 
   .sidebar {
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: min(370px, 92vw);
-    box-shadow: var(--shadow-md);
-    transform: translateX(0);
-    transition: transform 0.22s ease;
+    order: 2;
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: 47dvh;
+    max-height: 47dvh;
+    border-right: none;
+    border-top: 1px solid var(--border);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.12);
+    z-index: 900;
+    transform: none;
+    transition: height 0.2s ease, max-height 0.2s ease;
   }
 
   .sidebar.mobile-collapsed {
-    transform: translateX(-105%);
+    height: 0;
+    max-height: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-top: none;
+    box-shadow: none;
+    transform: none;
   }
 
   .mobile-drawer-btn {
     display: inline-flex;
+    align-items: center;
+    gap: 6px;
     position: absolute;
-    bottom: 20px;
+    bottom: 12px;
     left: 50%;
     transform: translateX(-50%);
-    z-index: 460;
+    z-index: 1050;
     border: none;
     background: var(--text);
     color: #fff;
-    padding: 10px 16px;
+    padding: 9px 16px;
     border-radius: 999px;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 700;
     box-shadow: var(--shadow-md);
     cursor: pointer;
+    white-space: nowrap;
   }
 }
 
