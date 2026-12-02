@@ -76,7 +76,7 @@ function createAuth(db) {
     }
   }
 
-  function getAccountFromRequest(req) {
+  async function getAccountFromRequest(req) {
     const cookies = parseCookies(req);
     const bearer = req.headers.authorization?.startsWith('Bearer ')
       ? req.headers.authorization.slice(7).trim()
@@ -86,33 +86,38 @@ function createAuth(db) {
     if (!payload) return null;
 
     const role = payload.role === 'user' ? 'user' : 'admin';
-    const table = role === 'user' ? 'users' : 'admins';
-    const account = db.prepare(
-      `SELECT id, username, email, display_name FROM ${table} WHERE id = ?`
-    ).get(payload.sub);
+    const account = await db.getAccountById(role, payload.sub);
     if (!account) return null;
     return { ...account, role };
   }
 
-  function requireAuth(req, res, next) {
-    const account = getAccountFromRequest(req);
-    if (!account) {
-      return res.status(401).json({ error: 'Debes iniciar sesión primero.' });
+  async function requireAuth(req, res, next) {
+    try {
+      const account = await getAccountFromRequest(req);
+      if (!account) {
+        return res.status(401).json({ error: 'Debes iniciar sesión primero.' });
+      }
+      req.account = account;
+      next();
+    } catch (err) {
+      next(err);
     }
-    req.account = account;
-    next();
   }
 
-  function requireAdmin(req, res, next) {
-    const account = getAccountFromRequest(req);
-    if (!account) {
-      return res.status(401).json({ error: 'Acceso restringido solo para administradores.' });
+  async function requireAdmin(req, res, next) {
+    try {
+      const account = await getAccountFromRequest(req);
+      if (!account) {
+        return res.status(401).json({ error: 'Acceso restringido solo para administradores.' });
+      }
+      if (account.role !== 'admin') {
+        return res.status(403).json({ error: 'Solo el administrador puede trazar o modificar rutas.' });
+      }
+      req.admin = account;
+      next();
+    } catch (err) {
+      next(err);
     }
-    if (account.role !== 'admin') {
-      return res.status(403).json({ error: 'Solo el administrador puede trazar o modificar rutas.' });
-    }
-    req.admin = account;
-    next();
   }
 
   function setSessionCookie(res, token) {

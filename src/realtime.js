@@ -63,7 +63,7 @@ function createRealtime(server, db) {
       serverTime: Date.now()
     }));
 
-    ws.on('message', (raw) => {
+    ws.on('message', async (raw) => {
       let msg;
       try {
         msg = JSON.parse(raw.toString('utf8'));
@@ -96,8 +96,10 @@ function createRealtime(server, db) {
           return;
         }
 
-        const routeExists = db.prepare('SELECT id FROM routes WHERE id = ? AND is_active = 1').get(routeId);
-        if (!routeExists) {
+        try {
+          const exists = await db.routeExists(routeId);
+          if (!exists) return;
+        } catch {
           return;
         }
 
