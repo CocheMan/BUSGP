@@ -224,3 +224,116 @@ test('WebSocket transmite camión en tiempo real al activar ubicación y lo quit
     });
   });
 });
+
+test('perfil de usuario, verificación documental, alertas, ruta gris y paradas doradas', async () => {
+  // 1. Login usuario de muestra + admin
+  const userLogin = await fetch(`${BASE}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: 'usuario', password: 'BusGP2026!' })
+  });
+  assert.equal(userLogin.status, 200);
+  const userCookie = userLogin.headers.get('set-cookie').split(';')[0];
+
+  const adminLogin = await fetch(`${BASE}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: 'admin', password: 'BusGP2026!' })
+  });
+  assert.equal(adminLogin.status, 200);
+  const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0];
+
+  // 2. Usuario actualiza su perfil básico
+  const profRes = await fetch(`${BASE}/api/profile`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: userCookie },
+    body: JSON.stringify({
+      display_name: 'Estudiante Prueba',
+      email: 'usuario@busgp.local',
+      phone: '8710001122',
+      university: 'UPGOP 7-B'
+    })
+  });
+  assert.equal(profRes.status, 200);
+  const profJson = await profRes.json();
+  assert.equal(profJson.profile.university, 'UPGOP 7-B');
+
+  // 3. Sin aprobación del admin NO puede crear ruta gris
+  const deniedRoute = await fetch(`${BASE}/api/my-route`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: userCookie },
+    body: JSON.stringify({
+      name: 'UPGOP - Centro',
+      cities: ['Gómez Palacio'],
+      bus_color_desc: 'Nissan Versa Blanco',
+      cost_estimated: '25',
+      points: [[25.56, -103.49], [25.54, -103.45]],
+      stops: [[25.55, -103.47]]
+    })
+  });
+  assert.equal(deniedRoute.status, 403);
+
+  // 4. Usuario envía credencial, kardex e historial académico
+  const fakePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+  const applyRes = await fetch(`${BASE}/api/driver-application`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: userCookie },
+    body: JSON.stringify({
+      credential_data: fakePng,
+      kardex_data: fakePng,
+      transcript_data: fakePng
+    })
+  });
+  assert.equal(applyRes.status, 201);
+  const appId = (await applyRes.json()).application.id;
+
+  // 5. Admin rechaza primero -> usuario recibe alerta en perfil y sigue bloqueado (403)
+  const rejectRes = await fetch(`${BASE}/api/admin/applications/${appId}/review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ decision: 'rejected', note: 'Credencial borrosa' })
+  });
+  assert.equal(rejectRes.status, 200);
+
+  const profRejected = await (await fetch(`${BASE}/api/profile`, { headers: { Cookie: userCookie } })).json();
+  assert.equal(profRejected.profile.driver_status, 'rejected');
+  assert.ok(profRejected.messages.some((m) => m.msg_type === 'rejected' && m.body.includes('Credencial borrosa')));
+
+  // 6. Admin aprueba -> usuario recibe alerta y puede crear su ruta gris con paradas doradas
+  const approveRes = await fetch(`${BASE}/api/admin/applications/${appId}/review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ decision: 'approved', note: 'Verificado correctamente' })
+  });
+  assert.equal(approveRes.status, 200);
+
+  const createMyRoute = await fetch(`${BASE}/api/my-route`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: userCookie },
+    body: JSON.stringify({
+      name: 'UPGOP → Torreón',
+      cities: ['Gómez Palacio', 'Torreón'],
+      route_color: '#ff0000', // El servidor debe forzar gris #6b7280
+      bus_color_desc: 'Nissan Versa Blanco 2020',
+      specifications: 'Salida 7:15 AM',
+      cost_estimated: '25',
+      points: [[25.5608, -103.4902], [25.5428, -103.4488]],
+      stops: [[25.5528, -103.4731]]
+    })
+  });
+  assert.equal(createMyRoute.status, 201);
+  const myRoute = (await createMyRoute.json()).route;
+  assert.equal(myRoute.route_type, 'carpool');
+  assert.equal(myRoute.route_color, '#6b7280');
+  assert.equal(myRoute.stops.length, 1);
+
+  const carpoolFilter = await (await fetch(`${BASE}/api/routes?type=carpool`)).json();
+  assert.ok(carpoolFilter.routes.some((r) => r.id === myRoute.id));
+
+  // Limpiar ruta de prueba
+  const delMyRoute = await fetch(`${BASE}/api/my-route`, {
+    method: 'DELETE',
+    headers: { Cookie: userCookie }
+  });
+  assert.equal(delMyRoute.status, 200);
+});

@@ -104,6 +104,40 @@ function createAuth(db) {
     }
   }
 
+  async function requireUser(req, res, next) {
+    try {
+      const account = await getAccountFromRequest(req);
+      if (!account) {
+        return res.status(401).json({ error: 'Debes iniciar sesión primero.' });
+      }
+      if (account.role !== 'user') {
+        return res.status(403).json({ error: 'Esta sección es para cuentas de usuario.' });
+      }
+      req.account = account;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async function requireApprovedDriver(req, res, next) {
+    try {
+      const account = await getAccountFromRequest(req);
+      if (!account) {
+        return res.status(401).json({ error: 'Debes iniciar sesión primero.' });
+      }
+      if (account.role !== 'user' || account.driver_status !== 'approved') {
+        return res.status(403).json({
+          error: 'Necesitas aprobación del administrador en "Asocia tu ruta" para crear o editar tu ruta.'
+        });
+      }
+      req.account = account;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async function requireAdmin(req, res, next) {
     try {
       const account = await getAccountFromRequest(req);
@@ -137,6 +171,8 @@ function createAuth(db) {
     signToken,
     getAccountFromRequest,
     requireAuth,
+    requireUser,
+    requireApprovedDriver,
     requireAdmin,
     setSessionCookie,
     clearSessionCookie

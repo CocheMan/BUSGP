@@ -68,8 +68,10 @@
 
         <!-- Regular User Controls (Authenticated) -->
         <div id="userLoggedActions" class="admin-logged-actions hidden">
-          <span class="user-session-badge" id="userNameBadge">Usuario</span>
-          <button type="button" id="userChangePassBtn" class="btn btn-outline btn-xs">Clave</button>
+          <button type="button" id="openProfileBtn" class="btn btn-admin-pill">
+            <span id="userNameBadge">Mi Perfil</span>
+            <span id="unreadMsgsBadge" class="notif-dot-badge hidden">0</span>
+          </button>
           <button type="button" id="userLogoutBtn" class="btn btn-ghost btn-sm" title="Cerrar sesión">Salir</button>
         </div>
 
@@ -123,6 +125,12 @@
               />
             </div>
 
+            <div class="filter-pills" id="typeFilterPills">
+              <button type="button" class="filter-pill active" data-route-type="all">Todos</button>
+              <button type="button" class="filter-pill" data-route-type="bus">🚌 Camiones</button>
+              <button type="button" class="filter-pill" data-route-type="carpool">🚗 Aventón</button>
+            </div>
+
             <div class="filter-pills" id="cityFilterPills">
               <button type="button" class="filter-pill active" data-city="todas">Todas</button>
               <button type="button" class="filter-pill" data-city="Torreón">Torreón</button>
@@ -158,12 +166,20 @@
 
             <dl class="detail-specs">
               <div class="spec-row">
-                <dt>Camión</dt>
+                <dt id="detailSummaryLabel">Camión</dt>
                 <dd id="detailBusSummary"></dd>
               </div>
+              <div class="spec-row hidden" id="detailDriverRow">
+                <dt>Conductor verificado</dt>
+                <dd id="detailDriverInfo"></dd>
+              </div>
               <div class="spec-row">
-                <dt>Color del camión</dt>
+                <dt id="detailVehicleLabel">Color del camión</dt>
                 <dd id="detailBusColor"></dd>
+              </div>
+              <div class="spec-row hidden" id="detailStopsRow">
+                <dt>Paradas doradas (⭐)</dt>
+                <dd id="detailStopsCount"></dd>
               </div>
               <div class="spec-row">
                 <dt>Especificaciones</dt>
@@ -171,16 +187,16 @@
               </div>
             </dl>
 
-            <div class="fares-grid">
+            <div class="fares-grid" id="detailFaresGrid">
               <div class="fare-box">
-                <span class="fare-label">Costo estimado</span>
+                <span class="fare-label" id="detailEstLabel">Costo estimado</span>
                 <strong id="detailCostEst" class="fare-value">$14</strong>
               </div>
-              <div class="fare-box">
+              <div class="fare-box" id="detailStuBox">
                 <span class="fare-label">Costo estudiantes</span>
                 <strong id="detailCostStu" class="fare-value">$7</strong>
               </div>
-              <div class="fare-box">
+              <div class="fare-box" id="detailSenBox">
                 <span class="fare-label">Adultos MAY</span>
                 <strong id="detailCostSen" class="fare-value">N/A</strong>
               </div>
@@ -205,7 +221,7 @@
             <div class="admin-hero-top">
               <div>
                 <span class="admin-badge" id="adminUserBadge">Admin</span>
-                <h2 class="admin-hero-title">Gestor de Rutas</h2>
+                <h2 class="admin-hero-title">Panel Administrador</h2>
               </div>
               <div class="admin-hero-mini-actions">
                 <button type="button" id="changePassBtn" class="btn btn-outline btn-xs">Cambiar clave</button>
@@ -213,43 +229,158 @@
               </div>
             </div>
             <p class="muted-xs">
-              Traza rutas nuevas por puntos, cambia el color al instante o elimina las rutas que ya no necesites.
+              Traza camiones por puntos, modera rutas de estudiantes y aprueba solicitudes de "Asocia tu ruta".
             </p>
             <div class="admin-hero-cta">
               <button type="button" id="dashNewRouteBtn" class="btn btn-primary btn-block">
-                + Trazar nueva ruta con puntos
+                + Trazar nueva ruta de camión
               </button>
             </div>
           </div>
 
-          <div class="admin-list-toolbar">
-            <input
-              type="search"
-              id="adminSearchInput"
-              class="admin-search-input"
-              placeholder="Filtrar rutas en panel..."
-              autocomplete="off"
-            />
-            <div class="admin-list-meta">
-              <span id="adminRoutesCount">0 rutas registradas</span>
-              <button type="button" id="clearAllRoutesBtn" class="btn btn-danger btn-xs">
-                Vaciar todas
-              </button>
-            </div>
+          <div class="auth-tabs">
+            <button type="button" id="adminTabRoutesBtn" class="auth-tab active">Rutas</button>
+            <button type="button" id="adminTabAppsBtn" class="auth-tab">
+              Solicitudes <span id="pendingAppsBadge" class="notif-dot-badge hidden">0</span>
+            </button>
           </div>
 
-          <div id="adminRoutesList" class="admin-routes-list" role="list"></div>
+          <div id="adminRoutesSection" class="admin-section-wrap">
+            <div class="admin-list-toolbar">
+              <input
+                type="search"
+                id="adminSearchInput"
+                class="admin-search-input"
+                placeholder="Filtrar rutas en panel..."
+                autocomplete="off"
+              />
+              <div class="admin-list-meta">
+                <span id="adminRoutesCount">0 rutas registradas</span>
+                <button type="button" id="clearAllRoutesBtn" class="btn btn-danger btn-xs">
+                  Vaciar todas
+                </button>
+              </div>
+            </div>
+
+            <div id="adminRoutesList" class="admin-routes-list" role="list"></div>
+          </div>
+
+          <div id="adminAppsSection" class="admin-section-wrap hidden">
+            <div id="adminApplicationsList" class="admin-routes-list" role="list"></div>
+          </div>
         </div>
 
-        <!-- 3. Admin Route Editor View -->
+        <!-- 2B. User Profile & "Asocia tu ruta y genera ingresos" View -->
+        <div id="profilePanel" class="sidebar-view hidden">
+          <div class="editor-header">
+            <h2>Mi Perfil</h2>
+            <div class="admin-btn-group-inline">
+              <button type="button" id="userChangePassBtn" class="btn btn-outline btn-xs">Clave</button>
+              <button type="button" id="closeProfileBtn" class="btn btn-ghost btn-sm">Volver</button>
+            </div>
+          </div>
+
+          <!-- Messages / Alerts Section -->
+          <section class="profile-section-card">
+            <div class="profile-section-head">
+              <h3>Mensajes y alertas</h3>
+              <button type="button" id="markReadMsgsBtn" class="btn btn-ghost btn-xs">Marcar leídos</button>
+            </div>
+            <div id="profileMessagesList" class="messages-list"></div>
+          </section>
+
+          <!-- Basic Profile Info -->
+          <section class="profile-section-card">
+            <h3>Información básica</h3>
+            <form id="profileForm" class="editor-form">
+              <div class="form-group">
+                <label for="profDisplayName">Nombre completo *</label>
+                <input type="text" id="profDisplayName" required />
+              </div>
+              <div class="form-group">
+                <label for="profEmail">Correo electrónico *</label>
+                <input type="email" id="profEmail" required />
+              </div>
+              <div class="form-group">
+                <label for="profPhone">Teléfono / WhatsApp</label>
+                <input type="text" id="profPhone" placeholder="Ej. 871 123 4567" />
+              </div>
+              <div class="form-group">
+                <label for="profUniversity">Universidad / Carrera</label>
+                <input type="text" id="profUniversity" placeholder="Ej. UPGOP - Ing. / Lic." />
+              </div>
+              <div id="profileFormError" class="form-error hidden"></div>
+              <button type="submit" id="saveProfileBtn" class="btn btn-outline btn-block">Guardar perfil</button>
+            </form>
+          </section>
+
+          <!-- Associate Route & Generate Income -->
+          <section class="profile-section-card associate-card" id="associateRouteCard">
+            <div class="profile-section-head">
+              <h3>Asocia tu ruta y genera ingresos</h3>
+              <span id="driverStatusPill" class="status-pill">Sin solicitud</span>
+            </div>
+            <p class="muted-xs">
+              Si eres estudiante activo y tienes auto, sube tus documentos escolares. Al ser aprobado por el Administrador podrás trazar tu ruta en <strong>gris</strong> con <strong>puntos dorados</strong> de parada.
+            </p>
+
+            <!-- Pending Status Notice -->
+            <div id="driverPendingNotice" class="info-banner hidden">
+              Tu solicitud está <strong>en revisión</strong>. Cuando el Administrador la revise te llegará una alerta arriba en tus mensajes.
+            </div>
+
+            <!-- Approved Controls -->
+            <div id="driverApprovedControls" class="driver-approved-box hidden">
+              <div class="success-banner">
+                <strong>¡Cuenta verificada!</strong> Ya tienes liberada la creación de tu ruta gris con puntos dorados.
+              </div>
+              <div id="myRouteSummaryBox" class="my-route-summary hidden"></div>
+              <div class="admin-btn-group">
+                <button type="button" id="openMyRouteEditorBtn" class="btn btn-primary btn-sm">
+                  Trazar / Editar mi ruta
+                </button>
+                <button type="button" id="deleteMyRouteBtn" class="btn btn-danger btn-sm hidden">
+                  Eliminar ruta
+                </button>
+              </div>
+            </div>
+
+            <!-- Document Upload Form (shown when none or rejected) -->
+            <form id="driverApplyForm" class="editor-form">
+              <div class="form-group">
+                <label for="docCredential">1. Foto de credencial de la universidad *</label>
+                <input type="file" id="docCredential" accept="image/*,.pdf" required />
+              </div>
+              <div class="form-group">
+                <label for="docKardex">2. Kardex *</label>
+                <input type="file" id="docKardex" accept="image/*,.pdf" required />
+              </div>
+              <div class="form-group">
+                <label for="docTranscript">3. Foto de historial académico activo *</label>
+                <input type="file" id="docTranscript" accept="image/*,.pdf" required />
+              </div>
+              <div id="driverApplyError" class="form-error hidden"></div>
+              <button type="submit" id="submitDriverAppBtn" class="btn btn-primary btn-block">
+                Enviar solicitud al Administrador
+              </button>
+            </form>
+          </section>
+        </div>
+
+        <!-- 3. Route Editor View (Admin Bus OR Approved User Carpool) -->
         <div id="adminEditorPanel" class="sidebar-view hidden">
           <div class="editor-header">
             <h2 id="editorTitle">Nueva Ruta</h2>
             <button type="button" id="cancelEditorBtn" class="btn btn-ghost btn-sm">Volver</button>
           </div>
 
-          <div class="editor-instructions">
+          <div class="editor-instructions" id="editorInstructionsText">
             <strong>Trazado por puntos:</strong> Haz clic en el mapa para ir colocando puntos unidos automáticamente. Arrastra un punto para ajustarlo o haz clic sobre él para eliminarlo.
+          </div>
+
+          <div id="carpoolDrawTargetBar" class="auth-tabs hidden">
+            <button type="button" id="drawTargetRouteBtn" class="auth-tab active">Línea gris (recorrido)</button>
+            <button type="button" id="drawTargetStopsBtn" class="auth-tab">Puntos dorados ⭐ (paradas)</button>
           </div>
 
           <div class="drawing-toolbar">
@@ -262,11 +393,15 @@
             <span id="pointsCounter" class="points-counter">0 puntos</span>
           </div>
 
+          <div id="stopsToolbarNote" class="stops-counter-row hidden">
+            <span>Paradas doradas marcadas: <strong id="stopsCounter">0 paradas</strong></span>
+          </div>
+
           <form id="routeEditorForm" class="editor-form">
             <input type="hidden" id="editRouteId" />
 
             <div class="form-group">
-              <label for="formName">Nombre del camión / ruta *</label>
+              <label for="formName" id="formNameLabel">Nombre del camión / ruta *</label>
               <input type="text" id="formName" placeholder="Ej. NÚCLEO" required />
             </div>
 
@@ -279,7 +414,7 @@
               </div>
             </div>
 
-            <div class="form-group">
+            <div class="form-group" id="editorColorGroup">
               <label for="formRouteColor">Color de la línea en el mapa *</label>
               <div class="color-picker-row">
                 <input type="color" id="formRouteColor" value="#16a34a" />
@@ -288,26 +423,31 @@
               <div class="color-presets" id="colorPresets"></div>
             </div>
 
+            <div id="carpoolFixedColorNote" class="carpool-color-pill hidden">
+              <span class="color-swatch" style="background:#6b7280"></span>
+              <span>Color fijo de ruta asociada: <strong>Gris</strong> + paradas <strong>doradas ⭐</strong></span>
+            </div>
+
             <div class="form-group">
-              <label for="formBusColorDesc">Color del camión (físico) *</label>
+              <label for="formBusColorDesc" id="formBusDescLabel">Color del camión (físico) *</label>
               <input type="text" id="formBusColorDesc" placeholder="Ej. Verde con acabados plata" required />
             </div>
 
             <div class="form-group">
-              <label for="formSpecs">Especificaciones</label>
+              <label for="formSpecs" id="formSpecsLabel">Especificaciones</label>
               <textarea id="formSpecs" rows="2" placeholder="Ej. Cruza las 3 ciudades"></textarea>
             </div>
 
-            <div class="form-fares-row">
+            <div class="form-fares-row" id="editorFaresRow">
               <div class="form-group">
-                <label for="formCostEst">Costo est. ($)</label>
+                <label for="formCostEst" id="formCostEstLabel">Costo est. ($)</label>
                 <input type="text" id="formCostEst" placeholder="14" value="14" />
               </div>
-              <div class="form-group">
+              <div class="form-group" id="formStuGroup">
                 <label for="formCostStu">Estudiantes ($)</label>
                 <input type="text" id="formCostStu" placeholder="7" value="7" />
               </div>
-              <div class="form-group">
+              <div class="form-group" id="formSenGroup">
                 <label for="formCostSen">Adultos MAY</label>
                 <input type="text" id="formCostSen" placeholder="N/A" value="N/A" />
               </div>
@@ -462,6 +602,26 @@
       <div class="modal-actions-row">
         <button type="button" id="cancelGpsBetaBtn" class="btn btn-outline">Cancelar</button>
         <button type="button" id="acceptGpsBetaBtn" class="btn btn-primary">Activar bajo mi riesgo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Application Review Modal -->
+  <div id="appReviewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="appReviewTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="appReviewTitle">Revisar solicitud de estudiante</h2>
+        <button type="button" id="closeAppReviewBtn" class="btn-icon" aria-label="Cerrar">&times;</button>
+      </div>
+      <div id="appReviewApplicantInfo" class="review-applicant-info"></div>
+      <div id="appReviewDocsGrid" class="review-docs-grid"></div>
+      <div class="form-group">
+        <label for="appReviewNote">Mensaje / motivo para el usuario (aparecerá en su perfil)</label>
+        <textarea id="appReviewNote" rows="2" placeholder="Ej. Documentos verificados, bienvenido. / Tu kardex no muestra ciclo vigente."></textarea>
+      </div>
+      <div class="modal-actions-row">
+        <button type="button" id="rejectAppBtn" class="btn btn-danger">No admitir (enviar alerta)</button>
+        <button type="button" id="approveAppBtn" class="btn btn-primary">Aprobar y liberar ruta</button>
       </div>
     </div>
   </div>

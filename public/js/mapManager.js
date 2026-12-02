@@ -107,6 +107,8 @@ export class MapManager {
 
       const isSelected = route.id === selectedRouteId;
       const dimOthers = selectedRouteId != null && !isSelected;
+      const isCarpool = route.route_type === 'carpool';
+      const lineColor = isCarpool ? '#6b7280' : (route.route_color || '#16a34a');
 
       const casing = L.polyline(route.points, {
         color: '#ffffff',
@@ -117,9 +119,10 @@ export class MapManager {
       }).addTo(this.routesLayer);
 
       const line = L.polyline(route.points, {
-        color: route.route_color || '#16a34a',
+        color: lineColor,
         weight: isSelected ? 6 : 4,
         opacity: dimOthers ? 0.35 : 0.95,
+        dashArray: isCarpool ? '8, 6' : null,
         lineJoin: 'round',
         lineCap: 'round'
       }).addTo(this.routesLayer);
@@ -130,7 +133,22 @@ export class MapManager {
 
       casing.on('click', handleSelect);
       line.on('click', handleSelect);
-      line.bindTooltip(`${route.name} (${route.cities.join(', ')})`, { sticky: true });
+      const kindLabel = isCarpool ? '🚗 Aventón' : '🚌 Camión';
+      line.bindTooltip(`${kindLabel} ${route.name} (${route.cities.join(', ')})`, { sticky: true });
+
+      if (Array.isArray(route.stops) && route.stops.length > 0) {
+        route.stops.forEach((stopPt, idx) => {
+          const stopMarker = L.circleMarker(stopPt, {
+            radius: isSelected ? 8 : 5.5,
+            color: '#ffffff',
+            weight: 2.5,
+            fillColor: '#f59e0b',
+            fillOpacity: dimOthers ? 0.35 : 1
+          }).addTo(this.routesLayer);
+          stopMarker.bindTooltip(`⭐ Parada ${idx + 1} — ${route.name}`);
+          stopMarker.on('click', handleSelect);
+        });
+      }
 
       if (isSelected) {
         const startPt = route.points[0];
@@ -139,7 +157,7 @@ export class MapManager {
           radius: 6,
           color: '#ffffff',
           weight: 2,
-          fillColor: route.route_color,
+          fillColor: lineColor,
           fillOpacity: 1
         })
           .bindTooltip(`${route.name}: Inicio`)
@@ -149,7 +167,7 @@ export class MapManager {
           radius: 6,
           color: '#ffffff',
           weight: 2,
-          fillColor: route.route_color,
+          fillColor: lineColor,
           fillOpacity: 1
         })
           .bindTooltip(`${route.name}: Fin`)

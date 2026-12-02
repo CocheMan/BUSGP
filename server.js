@@ -7,6 +7,15 @@ const { createRealtime } = require('./src/realtime');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ALLOWED_CITIES = ['Torreón', 'Gómez Palacio', 'Lerdo'];
+const CARPOOL_GRAY_COLOR = '#6b7280';
+const MAX_DOC_BYTES = 3 * 1024 * 1024;
+const ALLOWED_DOC_PREFIXES = [
+  'data:image/jpeg;base64,',
+  'data:image/jpg;base64,',
+  'data:image/png;base64,',
+  'data:image/webp;base64,',
+  'data:application/pdf;base64,'
+];
 const LAGUNA_BOUNDS = {
   minLat: 25.40,
   maxLat: 25.69,
@@ -55,10 +64,25 @@ function normalizePoints(input) {
   return points;
 }
 
-function validateRoutePayload(body) {
+function validateDocumentDataUrl(value, label) {
+  const str = String(value || '').trim();
+  const prefix = ALLOWED_DOC_PREFIXES.find((p) => str.startsWith(p));
+  if (!prefix) {
+    return { error: `El archivo de "${label}" debe ser imagen (JPG, PNG, WebP) o PDF.` };
+  }
+  const b64 = str.slice(prefix.length);
+  const approxBytes = Math.floor((b64.length * 3) / 4);
+  if (approxBytes === 0 || approxBytes > MAX_DOC_BYTES) {
+    return { error: `El archivo de "${label}" no puede superar 3 MB.` };
+  }
+  return { dataUrl: str };
+}
+
+function validateRoutePayload(body, options = {}) {
+  const isCarpool = Boolean(options.isCarpool);
   const name = String(body?.name || '').trim();
   if (!name) {
-    return { error: 'El nombre del camión/ruta es obligatorio.' };
+    return { error: isCarpool ? 'El nombre o destino de tu ruta es obligatorio.' : 'El nombre del camión/ruta es obligatorio.' };
   }
 
   const cities = normalizeCities(body?.cities);
@@ -66,7 +90,9 @@ function validateRoutePayload(body) {
     return { error: 'Selecciona al menos una ciudad (Torreón, Gómez Palacio o Lerdo).' };
   }
 
-  const routeColor = String(body?.route_color || '#16a34a').trim();
+  const routeColor = isCarpool
+    ? CARPOOL_GRAY_COLOR
+    : String(body?.route_color || '#16a34a').trim();
   if (!/^#[0-9a-fA-F]{6}$/.test(routeColor)) {
     return { error: 'El color de la ruta debe ser un código hexadecimal válido (ej. #16a34a).' };
   }
@@ -76,9 +102,20 @@ function validateRoutePayload(body) {
     return { error: 'Traza al menos 2 puntos en el mapa para formar la ruta.' };
   }
 
-  const outOfBounds = points.some(([lat, lng]) => !isInsideLaguna(lat, lng));
+  const stops = normalizePoints(body?.stops);
+  if (isCarpool && stops.length < 1) {
+    return { error: 'Marca al menos 1 punto dorado en el mapa indicando dónde te vas a parar.' };
+  }
+
+  const allCoords = [...points, ...stops];
+  const outOfBounds = allCoords.some(([lat, lng]) => !isInsideLaguna(lat, lng));
   if (outOfBounds) {
-    return { error: 'Todos los puntos de la ruta deben estar dentro de la Comarca Lagunera (Lerdo, Gómez Palacio y Torreón).' };
+    return { error: 'Todos los puntos y paradas deben estar dentro de la Comarca Lagunera (Lerdo, Gómez Palacio y Torreón).' };
+  }
+
+  const carDesc = String(body?.bus_color_desc || '').trim();
+  if (isCarpool && !carDesc) {
+    return { error: 'Ingresa la descripción de tu carro (modelo, color o referencia).' };
   }
 
   return {
@@ -86,12 +123,15 @@ function validateRoutePayload(body) {
       name,
       cities,
       route_color: routeColor.toLowerCase(),
-      bus_color_desc: String(body?.bus_color_desc || '').trim() || 'Sin especificar',
+      bus_color_desc: carDesc || 'Sin especificar',
       specifications: String(body?.specifications || '').trim() || 'Sin especificaciones adicionales',
       cost_estimated: String(body?.cost_estimated ?? 'N/A').trim() || 'N/A',
-      cost_student: String(body?.cost_student ?? 'N/A').trim() || 'N/A',
-      cost_senior: String(body?.cost_senior ?? 'N/A').trim() || 'N/A',
-      points
+      cost_student: isCarpool ? (String(body?.cost_estimated ?? 'N/A').trim() || 'N/A') : (String(body?.cost_student ?? 'N/A').trim() || 'N/A'),
+      cost_senior: isCarpool ? 'N/A' : (String(body?.cost_senior ?? 'N/A').trim() || 'N/A'),
+      points,
+      stops,
+      route_type: isCarpool ? 'carpool' : 'bus',
+      owner_user_id: isCarpool ? options.ownerUserId : null
     }
   };
 }
@@ -105,7 +145,7 @@ async function startServer() {
   const auth = createAuth(db);
 
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '15mb' }));
 
   const server = http.createServer(app);
   const realtime = createRealtime(server, db);
@@ -120,8 +160,13 @@ async function startServer() {
   app.get('/api/routes', asyncHandler(async (req, res) => {
     const q = String(req.query.q || '').trim().toLowerCase();
     const city = String(req.query.city || '').trim().toLowerCase();
+    const type = String(req.query.type || '').trim().toLowerCase();
 
     let routes = await db.getAllRoutes();
+
+    if (type === 'bus' || type === 'carpool') {
+      routes = routes.filter((r) => r.route_type === type);
+    }
 
     if (city && city !== 'todas') {
       routes = routes.filter((r) => r.cities.some((c) => c.toLowerCase().includes(city)));
@@ -191,7 +236,12 @@ async function startServer() {
       username: account.username,
       email: account.email,
       display_name: account.display_name,
-      role
+      role,
+      ...(role === 'user' ? {
+        phone: account.phone || '',
+        university: account.university || '',
+        driver_status: account.driver_status || 'none'
+      } : {})
     };
 
     res.json({
@@ -256,6 +306,161 @@ async function startServer() {
 
     await db.updatePassword(req.account.role, account.id, hashPassword(newPassword));
     res.json({ ok: true });
+  }));
+
+  // Perfil de usuario, mensajes y "Asocia tu ruta y genera ingresos"
+  app.get('/api/profile', auth.requireUser, asyncHandler(async (req, res) => {
+    const [application, messages, myRoute] = await Promise.all([
+      db.getDriverApplicationMetaByUser(req.account.id),
+      db.getUserMessages(req.account.id),
+      db.getRouteByOwner(req.account.id)
+    ]);
+    res.json({
+      profile: req.account,
+      application,
+      messages,
+      myRoute
+    });
+  }));
+
+  app.put('/api/profile', auth.requireUser, asyncHandler(async (req, res) => {
+    const displayName = String(req.body?.display_name || '').trim();
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const phone = String(req.body?.phone || '').trim();
+    const university = String(req.body?.university || '').trim();
+
+    if (displayName.length < 2) {
+      return res.status(400).json({ error: 'Ingresa tu nombre completo.' });
+    }
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ error: 'Ingresa un correo electrónico válido.' });
+    }
+
+    if (await db.accountExists(req.account.username, email, req.account.id)) {
+      return res.status(409).json({ error: 'Ese correo electrónico ya está en uso por otra cuenta.' });
+    }
+
+    const updated = await db.updateUserProfile(req.account.id, {
+      displayName,
+      email,
+      phone,
+      university
+    });
+    res.json({ profile: { ...updated, role: 'user' } });
+  }));
+
+  app.post('/api/profile/messages/read', auth.requireUser, asyncHandler(async (req, res) => {
+    await db.markUserMessagesRead(req.account.id);
+    res.json({ ok: true });
+  }));
+
+  app.post('/api/driver-application', auth.requireUser, asyncHandler(async (req, res) => {
+    const cred = validateDocumentDataUrl(req.body?.credential_data, 'Credencial universitaria');
+    if (cred.error) return res.status(400).json({ error: cred.error });
+
+    const kardex = validateDocumentDataUrl(req.body?.kardex_data, 'Kardex');
+    if (kardex.error) return res.status(400).json({ error: kardex.error });
+
+    const transcript = validateDocumentDataUrl(req.body?.transcript_data, 'Historial académico activo');
+    if (transcript.error) return res.status(400).json({ error: transcript.error });
+
+    const application = await db.upsertDriverApplication(req.account.id, {
+      credentialData: cred.dataUrl,
+      kardexData: kardex.dataUrl,
+      transcriptData: transcript.dataUrl
+    });
+
+    await db.addUserMessage(req.account.id, {
+      title: 'Solicitud recibida',
+      body: 'Tu credencial, kardex e historial académico están en revisión por el Administrador. Aquí recibirás la respuesta.',
+      msgType: 'info'
+    });
+
+    const user = await db.getAccountById('user', req.account.id);
+    res.status(201).json({ application, user: { ...user, role: 'user' } });
+  }));
+
+  // Ruta gris + puntos dorados para usuario aprobado (1 ruta activa por usuario)
+  async function handleSaveMyRoute(req, res) {
+    const { error, data } = validateRoutePayload(req.body, {
+      isCarpool: true,
+      ownerUserId: req.account.id
+    });
+    if (error) {
+      return res.status(400).json({ error });
+    }
+
+    const existing = await db.getRouteByOwner(req.account.id);
+    const saved = existing
+      ? await db.updateRoute(existing.id, data)
+      : await db.createRoute(data);
+
+    realtime.broadcastRoutesUpdated(await db.getAllRoutes());
+    res.status(existing ? 200 : 201).json({ route: saved });
+  }
+
+  app.post('/api/my-route', auth.requireApprovedDriver, asyncHandler(handleSaveMyRoute));
+  app.put('/api/my-route', auth.requireApprovedDriver, asyncHandler(handleSaveMyRoute));
+
+  app.delete('/api/my-route', auth.requireApprovedDriver, asyncHandler(async (req, res) => {
+    const deleted = await db.deleteRouteByOwner(req.account.id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'No tienes una ruta publicada.' });
+    }
+    realtime.broadcastRoutesUpdated(await db.getAllRoutes());
+    res.json({ ok: true });
+  }));
+
+  // Revisión de solicitudes por el Administrador
+  app.get('/api/admin/applications', auth.requireAdmin, asyncHandler(async (_req, res) => {
+    const applications = await db.listDriverApplications();
+    res.json({ applications });
+  }));
+
+  app.get('/api/admin/applications/:id', auth.requireAdmin, asyncHandler(async (req, res) => {
+    const appId = Number(req.params.id);
+    if (!Number.isInteger(appId)) {
+      return res.status(400).json({ error: 'ID de solicitud inválido.' });
+    }
+    const application = await db.getDriverApplicationById(appId);
+    if (!application) {
+      return res.status(404).json({ error: 'Solicitud no encontrada.' });
+    }
+    res.json({ application });
+  }));
+
+  app.post('/api/admin/applications/:id/review', auth.requireAdmin, asyncHandler(async (req, res) => {
+    const appId = Number(req.params.id);
+    const decision = String(req.body?.decision || '').trim();
+    const note = String(req.body?.note || '').trim();
+
+    if (!Number.isInteger(appId) || (decision !== 'approved' && decision !== 'rejected')) {
+      return res.status(400).json({ error: 'Solicitud o decisión inválida.' });
+    }
+
+    const updated = await db.reviewDriverApplication(appId, {
+      status: decision,
+      adminNote: note
+    });
+    if (!updated) {
+      return res.status(404).json({ error: 'Solicitud no encontrada.' });
+    }
+
+    if (decision === 'approved') {
+      await db.addUserMessage(updated.user_id, {
+        title: '¡Solicitud aprobada! Ya puedes asociar tu ruta',
+        body: note || 'El Administrador validó tus documentos escolares. Ya tienes liberada la opción para trazar tu ruta gris, marcar tus puntos dorados de parada y publicar tu precio y descripción del carro.',
+        msgType: 'approved'
+      });
+    } else {
+      await db.addUserMessage(updated.user_id, {
+        title: 'Solicitud no admitida',
+        body: note || 'Tu solicitud no fue admitida tras revisar los documentos enviados. Verifica que tu credencial, kardex e historial activo sean legibles e inténtalo nuevamente.',
+        msgType: 'rejected'
+      });
+    }
+
+    res.json({ application: updated });
   }));
 
   app.post('/api/routes', auth.requireAdmin, asyncHandler(async (req, res) => {
