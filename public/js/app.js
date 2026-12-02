@@ -42,6 +42,7 @@ const els = {
   typeFilterBtns: document.querySelectorAll('[data-route-type]'),
   cityFilterBtns: document.querySelectorAll('[data-city]'),
   routesCountText: document.getElementById('routesCountText'),
+  showAllRoutesBtn: document.getElementById('showAllRoutesBtn'),
   liveBusesCountBadge: document.getElementById('liveBusesCountBadge'),
   routesList: document.getElementById('routesList'),
   detailCard: document.getElementById('routeDetailCard'),
@@ -94,6 +95,7 @@ const els = {
   adminApplicationsList: document.getElementById('adminApplicationsList'),
   adminSearchInput: document.getElementById('adminSearchInput'),
   adminRoutesCount: document.getElementById('adminRoutesCount'),
+  adminShowAllBtn: document.getElementById('adminShowAllBtn'),
   clearAllRoutesBtn: document.getElementById('clearAllRoutesBtn'),
   adminRoutesList: document.getElementById('adminRoutesList'),
   // Profile panel elements
@@ -423,6 +425,7 @@ function renderAdminRoutesList() {
     focusBtn.textContent = 'Ver';
     focusBtn.addEventListener('click', () => {
       state.selectedRouteId = route.id;
+      updateShowAllButtons();
       refreshMap();
       mapManager.fitRoute(route);
     });
@@ -534,12 +537,28 @@ function refreshMap() {
   mapManager.renderLiveBuses(state.liveBuses, getRoutesById());
 }
 
+function updateShowAllButtons() {
+  const showingAll = state.selectedRouteId == null;
+  if (els.showAllRoutesBtn) els.showAllRoutesBtn.classList.toggle('is-all', showingAll);
+  if (els.adminShowAllBtn) els.adminShowAllBtn.classList.toggle('is-all', showingAll);
+}
+
+function showAllRoutes() {
+  state.selectedRouteId = null;
+  renderRoutesList();
+  renderRouteDetail();
+  updateShowAllButtons();
+  refreshMap();
+  mapManager.focusCity('laguna');
+}
+
 function refreshAllUI() {
   renderRoutesList();
   renderAdminRoutesList();
   renderRouteDetail();
   renderShareBusOptions();
   renderLiveCountBadge();
+  updateShowAllButtons();
   refreshMap();
 }
 
@@ -553,6 +572,7 @@ function selectRoute(routeId, fit = false) {
   state.selectedRouteId = routeId;
   renderRoutesList();
   renderRouteDetail();
+  updateShowAllButtons();
   refreshMap();
 
   if (window.innerWidth <= 920) {
@@ -1242,12 +1262,9 @@ els.cityFilterBtns.forEach((btn) => {
   });
 });
 
-els.closeDetailBtn.addEventListener('click', () => {
-  state.selectedRouteId = null;
-  renderRoutesList();
-  renderRouteDetail();
-  refreshMap();
-});
+els.closeDetailBtn.addEventListener('click', showAllRoutes);
+els.showAllRoutesBtn.addEventListener('click', showAllRoutes);
+els.adminShowAllBtn.addEventListener('click', showAllRoutes);
 
 els.mobileDrawerBtn.addEventListener('click', () => {
   const collapsed = !els.sidebar.classList.contains('mobile-collapsed');

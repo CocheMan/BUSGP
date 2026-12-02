@@ -1709,3 +1709,15 @@ html, body {
   font-weight: 700;
   color: var(--primary);
 }
+
+.summary-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.show-all-btn.is-all {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}

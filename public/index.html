@@ -141,7 +141,12 @@
 
           <div class="live-summary-bar" id="liveSummaryBar">
             <span id="routesCountText">0 rutas disponibles</span>
-            <span id="liveBusesCountBadge" class="live-count-pill">0 camiones en vivo</span>
+            <div class="summary-right-actions">
+              <button type="button" id="showAllRoutesBtn" class="btn btn-outline btn-xs show-all-btn is-all" title="Mostrar todas las rutas sin resaltar solo una">
+                Ver todas
+              </button>
+              <span id="liveBusesCountBadge" class="live-count-pill">0 en vivo</span>
+            </div>
           </div>
 
           <div id="routesList" class="routes-list" role="list"></div>
@@ -256,9 +261,14 @@
               />
               <div class="admin-list-meta">
                 <span id="adminRoutesCount">0 rutas registradas</span>
-                <button type="button" id="clearAllRoutesBtn" class="btn btn-danger btn-xs">
-                  Vaciar todas
-                </button>
+                <div class="admin-btn-group-inline">
+                  <button type="button" id="adminShowAllBtn" class="btn btn-outline btn-xs show-all-btn is-all">
+                    Ver todas
+                  </button>
+                  <button type="button" id="clearAllRoutesBtn" class="btn btn-danger btn-xs">
+                    Vaciar todas
+                  </button>
+                </div>
               </div>
             </div>
 

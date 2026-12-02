@@ -226,14 +226,21 @@ test('WebSocket transmite camión en tiempo real al activar ubicación y lo quit
 });
 
 test('perfil de usuario, verificación documental, alertas, ruta gris y paradas doradas', async () => {
-  // 1. Login usuario de muestra + admin
-  const userLogin = await fetch(`${BASE}/api/auth/login`, {
+  // 1. Registrar usuario nuevo + login admin
+  const suffix = Date.now();
+  const testEmail = `driver_${suffix}@busgp.local`;
+  const userReg = await fetch(`${BASE}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ identifier: 'usuario', password: 'BusGP2026!' })
+    body: JSON.stringify({
+      username: `driver_${suffix}`,
+      email: testEmail,
+      display_name: 'Estudiante Prueba',
+      password: 'Password123!'
+    })
   });
-  assert.equal(userLogin.status, 200);
-  const userCookie = userLogin.headers.get('set-cookie').split(';')[0];
+  assert.equal(userReg.status, 201);
+  const userCookie = userReg.headers.get('set-cookie').split(';')[0];
 
   const adminLogin = await fetch(`${BASE}/api/auth/login`, {
     method: 'POST',
@@ -249,7 +256,7 @@ test('perfil de usuario, verificación documental, alertas, ruta gris y paradas 
     headers: { 'Content-Type': 'application/json', Cookie: userCookie },
     body: JSON.stringify({
       display_name: 'Estudiante Prueba',
-      email: 'usuario@busgp.local',
+      email: testEmail,
       phone: '8710001122',
       university: 'UPGOP 7-B'
     })
